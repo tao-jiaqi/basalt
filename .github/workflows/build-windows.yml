@@ -1,0 +1,45 @@
+name: build-windows
+on:
+  workflow_dispatch:
+env:
+  CUDA_VERSION: "13.0.2"
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 360
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/toolchain
+        with:
+          cuda-version: ${{ env.CUDA_VERSION }}
+          cache-key: windows-2022
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Configure
+        run: >
+          cmake -S . -B build -G Ninja
+          -DCMAKE_BUILD_TYPE=Release
+          -DBUILD_TESTING=OFF
+          -DBASALT_MODELS=all
+          -DBASALT_PYTHON_ENV=OFF
+          -DBASALT_CUDA_RUNPATH=OFF
+          -DCMAKE_CUDA_ARCHITECTURES=120
+          -DCMAKE_C_COMPILER_LAUNCHER=ccache
+          -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+          -DCMAKE_CUDA_COMPILER_LAUNCHER=ccache
+      - name: Build
+        run: cmake --build build -j "$(nproc)"
+      - name: Package
+        run: python tools/package_release.py --tag v0.9.1-main --platform windows-x64 --out dist
+      - uses: actions/upload-artifact@v7
+        with:
+          name: archive-windows-x64
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 7
