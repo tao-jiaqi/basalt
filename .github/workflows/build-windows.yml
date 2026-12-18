@@ -36,7 +36,7 @@ jobs:
       - name: Build
         run: cmake --build build -j "$(nproc)"
       - name: Package
-        run: python tools/package_release.py --tag v0.9.1-main --platform windows-x64 --out dist
+        run: python tools/package_release.py --tag v0.9.0-main --platform windows-x64 --out dist
       - uses: actions/upload-artifact@v7
         with:
           name: archive-windows-x64
