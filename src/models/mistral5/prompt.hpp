@@ -3,7 +3,7 @@
 // over chunk-wide buffers (the DeltaProduct states kept as the rows go). The MXFP8 products run on the FP8 block-scaled
 // tensor cores (prefill/moe_mxfp8.hpp), the BF16 ones on cuBLAS with the rows rounded to BF16, the routed experts' MXFP4
 // codes widened to E4M3 against MXFP8 rows on the same tensor cores (W4A8), grouped by expert and read in place: the
-// card's from the tier, the others copied from the RAM tier into a staging two layers ahead. The squared ReLU of the MLPs
+// card's from the tier, the others copied from the RAM tier into one or two staging banks ahead. The squared ReLU of the MLPs
 // and the routed experts runs in the up product's epilogue, which writes the down product's MXFP8 rows. The path's
 // buffers and the staging are borrowed from the tier's copies while prompts are read (ExpertTier::lend) and given back
 // when the conversation decodes again (end).
@@ -108,6 +108,7 @@ private:
     void plan_rows(int rows, cudaStream_t st);
     prefill::mxfp8::Product one(const Mx8& m, const void* act, int rows) const;
     void issue(int l);
+    int stage_bank(int layer) const { return stage_banks_ == 1 ? 0 : (layer & 1); }
     cudaError_t alloc_all();
     bool restore_tier(cudaStream_t st, std::string& err);
     void free_all();
@@ -131,11 +132,12 @@ private:
     void* blas_ws_ = nullptr;
     ExpertBufs eb_;
     void* xq_lat_ = nullptr;
-    // the experts: [n_moe][n_expert] up and down matrix addresses; the staging of two layers' experts off the card
+    // the experts: [n_moe][n_expert] up and down matrix addresses; one or two banks stage experts off the card
     const void** up_ptrs_ = nullptr;
     const void** dn_ptrs_ = nullptr;
     uint8_t* staging_ = nullptr;
     int stage_n_ = 0;
+    int stage_banks_ = 2;               // two layers overlapped when room permits; one bank when staging is tight
     struct Staged {
         int k;
         const uint8_t* host;      // null: homed on a second card (gpu-mode peer), copied in through bounce_
